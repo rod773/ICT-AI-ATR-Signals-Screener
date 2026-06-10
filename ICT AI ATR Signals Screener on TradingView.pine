@@ -1,0 +1,183 @@
+//@version=5
+indicator("ICT AI ATR Signals Screener [TradingFinder]", overlay=true, max_lines_count=500, max_labels_count=500)
+
+maFunc(src, len, type) =>
+    float result = switch type
+        "EMA" => ta.ema(src, len)
+        "SMA" => ta.sma(src, len)
+        "RMA" => ta.rma(src, len)
+        "WMA" => ta.wma(src, len)
+        "HMA" => ta.hma(src, len)
+    result
+
+f_pos(p) =>
+    switch p
+        "top_left"      => position.top_left
+        "top_center"    => position.top_center
+        "top_right"     => position.top_right
+        "middle_left"   => position.middle_left
+        "middle_center" => position.middle_center
+        "middle_right"  => position.middle_right
+        "bottom_left"   => position.bottom_left
+        "bottom_center" => position.bottom_center
+        "bottom_right"  => position.bottom_right
+        =>               position.bottom_center
+
+f_sz(s) =>
+    switch s
+        "auto"   => size.auto
+        "tiny"   => size.tiny
+        "small"  => size.small
+        "normal" => size.normal
+        "large"  => size.large
+        "huge"   => size.huge
+        =>        size.small
+
+f_freq(f) =>
+    switch f
+        "All"                 => alert.freq_all
+        "Once Per Bar"        => alert.freq_once_per_bar
+        "Once Per Bar Close"  => alert.freq_once_per_bar_close
+        =>                     alert.freq_once_per_bar
+
+maType   = input.string("EMA", "Moving Average Type", options=["EMA", "SMA", "RMA", "WMA", "HMA"])
+maPeriod = input.int(50, "Moving Average Period", minval=1)
+atrPeriod = input.int(14, "ATR Period", minval=1)
+atrMultiplier = input.float(2.0, "ATR Multiplier", minval=0.1, step=0.1)
+smoothPeriod = input.int(1, "Smooth Period", minval=1)
+signalGap = input.int(5, "Signal Gap", minval=1)
+
+showTable  = input.bool(true, "Table on Chart")
+numSymbols = input.int(10, "Number of Symbols", minval=10, maxval=20, step=2)
+tableMode  = input.string("Extended", "Table Mode", options=["Basic", "Extended"])
+tblSize    = input.string("small", "Table Size", options=["auto", "tiny", "small", "normal", "large", "huge"])
+tblPos     = input.string("bottom_center", "Table Position", options=["top_left", "top_center", "top_right", "middle_left", "middle_center", "middle_right", "bottom_left", "bottom_center", "bottom_right"])
+
+s1Sym = input.symbol("XAUUSD", "S1 Symbol")
+s1TF  = input.timeframe("60", "S1 TF")
+s2Sym = input.symbol("BTCUSD", "S2 Symbol")
+s2TF  = input.timeframe("60", "S2 TF")
+s3Sym = input.symbol("EURUSD", "S3 Symbol")
+s3TF  = input.timeframe("60", "S3 TF")
+s4Sym = input.symbol("GBPUSD", "S4 Symbol")
+s4TF  = input.timeframe("60", "S4 TF")
+s5Sym = input.symbol("USDJPY", "S5 Symbol")
+s5TF  = input.timeframe("60", "S5 TF")
+s6Sym = input.symbol("AAPL", "S6 Symbol")
+s6TF  = input.timeframe("60", "S6 TF")
+s7Sym = input.symbol("SPX", "S7 Symbol")
+s7TF  = input.timeframe("60", "S7 TF")
+s8Sym = input.symbol("ETHUSD", "S8 Symbol")
+s8TF  = input.timeframe("60", "S8 TF")
+s9Sym = input.symbol("XAGUSD", "S9 Symbol")
+s9TF  = input.timeframe("60", "S9 TF")
+s10Sym = input.symbol("AUDUSD", "S10 Symbol")
+s10TF  = input.timeframe("60", "S10 TF")
+
+alertEnabled = input.bool(true, "Enable Alerts")
+alertFreq    = input.string("Once Per Bar", "Message Frequency", options=["All", "Once Per Bar", "Once Per Bar Close"])
+alertTZ      = input.string("UTC", "Show Alert Time by Time Zone")
+
+currentMA = maFunc(close, maPeriod, maType)
+currentATR = ta.atr(atrPeriod)
+currentATRSmooth = smoothPeriod > 1 ? ta.sma(currentATR, smoothPeriod) : currentATR
+upperBand = currentMA + currentATRSmooth * atrMultiplier
+lowerBand = currentMA - currentATRSmooth * atrMultiplier
+
+var lastBar = 0
+buyCondition = high[1] > upperBand[1] and close < upperBand
+sellCondition = low[1] < lowerBand[1] and close > lowerBand
+
+buyNow = buyCondition and bar_index - lastBar >= signalGap
+sellNow = sellCondition and bar_index - lastBar >= signalGap
+
+if buyNow
+    lastBar := bar_index
+if sellNow
+    lastBar := bar_index
+
+plot(currentMA, "MA", color.rgb(33, 150, 243), 2)
+plot(upperBand, "Upper Band", color.rgb(76, 175, 80), 1)
+plot(lowerBand, "Lower Band", color.rgb(244, 67, 54), 1)
+fill(plot(upperBand, display=display.none), plot(lowerBand, display=display.none), color.new(color.gray, 92), title="Band Fill")
+
+plotshape(buyNow, "Buy Signal", shape.labelup, location.belowbar, color.new(color.rgb(76, 175, 80), 40), size=size.tiny, text="BUY", textcolor=color.white)
+plotshape(sellNow, "Sell Signal", shape.labeldown, location.abovebar, color.new(color.rgb(244, 67, 54), 40), size=size.tiny, text="SELL", textcolor=color.white)
+
+if alertEnabled and buyNow
+    alert("ICT AI ATR BUY: " + syminfo.tickerid + " @ " + str.tostring(close), f_freq(alertFreq))
+if alertEnabled and sellNow
+    alert("ICT AI ATR SELL: " + syminfo.tickerid + " @ " + str.tostring(close), f_freq(alertFreq))
+
+f_sig(_mt, _mp, _ap, _am, _sp) =>
+    ma = maFunc(close, _mp, _mt)
+    atrV = ta.atr(_ap)
+    atrS = _sp > 1 ? ta.sma(atrV, _sp) : atrV
+    upper = ma + atrS * _am
+    lower = ma - atrS * _am
+    buy = high[1] > upper[1] and close < upper
+    sell = low[1] < lower[1] and close > lower
+    buy ? 1 : sell ? -1 : 0
+
+s1Sig = request.security(s1Sym, s1TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s2Sig = request.security(s2Sym, s2TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s3Sig = request.security(s3Sym, s3TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s4Sig = request.security(s4Sym, s4TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s5Sig = request.security(s5Sym, s5TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s6Sig = request.security(s6Sym, s6TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s7Sig = request.security(s7Sym, s7TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s8Sig = request.security(s8Sym, s8TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s9Sig = request.security(s9Sym, s9TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+s10Sig = request.security(s10Sym, s10TF, f_sig(maType, maPeriod, atrPeriod, atrMultiplier, smoothPeriod))
+
+sigArr = array.from(s1Sig, s2Sig, s3Sig, s4Sig, s5Sig, s6Sig, s7Sig, s8Sig, s9Sig, s10Sig)
+symArr = array.from(s1Sym, s2Sym, s3Sym, s4Sym, s5Sym, s6Sym, s7Sym, s8Sym, s9Sym, s10Sym)
+tfArr = array.from(s1TF, s2TF, s3TF, s4TF, s5TF, s6TF, s7TF, s8TF, s9TF, s10TF)
+
+f_sigText(s) => s == 1 ? "BUY" : s == -1 ? "SELL" : "—"
+f_sigBg(s)   => s == 1 ? color.new(#4CAF50, 30) : s == -1 ? color.new(#F44336, 30) : color.new(#9E9E9E, 80)
+f_sigTxt(s)  => s == 1 ? #4CAF50 : s == -1 ? #F44336 : #9E9E9E
+
+var table tbl = na
+if showTable
+    sz = f_sz(tblSize)
+    if na(tbl)
+        if tableMode == "Basic"
+            tbl := table.new(f_pos(tblPos), 3, numSymbols + 1)
+        else
+            tbl := table.new(f_pos(tblPos), 6, math.ceil(numSymbols / 2) + 1)
+    if tableMode == "Basic"
+        table.cell(tbl, 0, 0, "Symbol", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 1, 0, "TF", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 2, 0, "Signal", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        i = 0
+        while i < numSymbols
+            table.cell(tbl, 0, i + 1, array.get(symArr, i), text_color=color.white, text_size=sz, bgcolor=color.new(#212121, 30))
+            table.cell(tbl, 1, i + 1, array.get(tfArr, i), text_color=color.white, text_size=sz, bgcolor=color.new(#212121, 30))
+            sg = array.get(sigArr, i)
+            table.cell(tbl, 2, i + 1, f_sigText(sg), text_size=sz, text_color=f_sigTxt(sg), bgcolor=f_sigBg(sg))
+            i := i + 1
+    else
+        table.cell(tbl, 0, 0, "Symbol", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 1, 0, "TF", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 2, 0, "Signal", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 3, 0, "Symbol", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 4, 0, "TF", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        table.cell(tbl, 5, 0, "Signal", text_color=color.white, text_size=sz, bgcolor=#1A237E)
+        i = 0
+        while i < numSymbols
+            row = i / 2 + 1
+            s1 = array.get(symArr, i)
+            t1 = array.get(tfArr, i)
+            g1 = array.get(sigArr, i)
+            table.cell(tbl, 0, row, s1, text_color=color.white, text_size=sz, bgcolor=color.new(#212121, 30))
+            table.cell(tbl, 1, row, t1, text_color=color.white, text_size=sz, bgcolor=color.new(#212121, 30))
+            table.cell(tbl, 2, row, f_sigText(g1), text_size=sz, text_color=f_sigTxt(g1), bgcolor=f_sigBg(g1))
+            if i + 1 < numSymbols
+                s2 = array.get(symArr, i + 1)
+                t2 = array.get(tfArr, i + 1)
+                g2 = array.get(sigArr, i + 1)
+                table.cell(tbl, 3, row, s2, text_color=color.white, text_size=sz, bgcolor=color.new(#212121, 30))
+                table.cell(tbl, 4, row, t2, text_color=color.white, text_size=sz, bgcolor=color.new(#212121, 30))
+                table.cell(tbl, 5, row, f_sigText(g2), text_size=sz, text_color=f_sigTxt(g2), bgcolor=f_sigBg(g2))
+            i := i + 2

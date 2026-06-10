@@ -1,0 +1,10 @@
+# Compiled files
+*.ex4
+*.ex5
+*.dll
+
+# Logs
+*.log
+
+# Cache
+*.cache
